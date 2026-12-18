@@ -7,8 +7,24 @@ const app = express();
 app.use(express.json());
 app.use(cookieParser());
 
+const allowedOrigins = [
+    "https://hire-help-phi.vercel.app",
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    ...(process.env.CORS_ORIGINS || "")
+        .split(",")
+        .map((origin) => origin.trim().replace(/\/$/, ""))
+        .filter(Boolean)
+];
+
 app.use(cors({
-    origin: "https://hire-help-phi.vercel.app/",
+    origin: (origin, callback) => {
+        // Allow non-browser requests (curl, server-to-server) that send no Origin header
+        if (!origin || allowedOrigins.includes(origin)) {
+            return callback(null, true)
+        }
+        return callback(null, false)
+    },
     credentials: true
 }));
 

@@ -1,9 +1,9 @@
 import axios from "axios";
 
-app.use(cors({
-    origin: "https://your-hirehelp.vercel.app",
-    credentials: true
-}));
+const api = axios.create({
+    baseURL: import.meta.env.VITE_API_URL,
+    withCredentials: true
+});
 
 
 
