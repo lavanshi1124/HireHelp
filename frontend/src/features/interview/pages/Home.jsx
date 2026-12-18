@@ -8,6 +8,7 @@ const Home = () => {
     const { loading, generateReport,reports } = useInterview()
     const [ jobDescription, setJobDescription ] = useState("")
     const [ selfDescription, setSelfDescription ] = useState("")
+    const [ resumeName, setResumeName ] = useState("")
     const [ uploadError, setUploadError ] = useState("")
     const resumeInputRef = useRef()
 
@@ -32,6 +33,35 @@ const Home = () => {
             </main>
         )
     }
+
+
+const handleFileChange = (e) => {
+    const file = e.target.files[0];
+
+    setUploadError("");
+
+    if (!file) return;
+
+    const isPdf = file.type === "application/pdf" ||
+        file.type === "application/octet-stream" ||
+        file.name.toLowerCase().endsWith(".pdf");
+
+    if (!isPdf) {
+        setUploadError("Please upload a PDF file.");
+        e.target.value = "";
+        setResumeName("");
+        return;
+    }
+
+    if (file.size > 3 * 1024 * 1024) {
+        setUploadError("File size must be less than 3MB.");
+        e.target.value = "";
+        setResumeName("");
+        return;
+    }
+
+    setResumeName(file.name);
+};
 
     return (
         <div className='home-page'>
@@ -61,7 +91,7 @@ const Home = () => {
                             placeholder={`Paste the full job description here...\ne.g. 'Senior Frontend Engineer at Google requires proficiency in React, TypeScript, and large-scale system design...'`}
                             maxLength={5000}
                         />
-                        <div className='char-counter'>0 / 5000 chars</div>
+                        <div className='char-counter'>{jobDescription.length} / 5000 chars</div>
                     </div>
 
                     {/* Vertical Divider */}
@@ -88,8 +118,17 @@ const Home = () => {
                                 </span>
                                 <p className='dropzone__title'>Click to upload or drag &amp; drop</p>
                                 <p className='dropzone__subtitle'>PDF only (Max 3MB)</p>
-                                <input ref={resumeInputRef} hidden type='file' id='resume' name='resume' accept='application/pdf,.pdf' />
+                                <input
+                                    ref={resumeInputRef}
+                                    hidden
+                                    type="file"
+                                    id="resume"
+                                    name="resume"
+                                    accept=".pdf,application/pdf"
+                                    onChange={handleFileChange}
+                                />
                             </label>
+                            {resumeName && <p className='upload-error'>{resumeName}</p>}
                             {uploadError && <p className='upload-error' role='alert'>{uploadError}</p>}
                         </div>
 

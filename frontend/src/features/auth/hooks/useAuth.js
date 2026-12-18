@@ -10,42 +10,49 @@ export const useAuth = () => {
     const { user, setUser, loading, setLoading } = context
 
 
-    const handleLogin = async ({ email, password }) => {
-        setLoading(true)
-        try {
-            const data = await login({ email, password })
-            setUser(data.user)
-        } catch (err) {
+    
+const handleLogin = async ({ email, password }) => {
+    setLoading(true);
 
-        } finally {
-            setLoading(false)
-        }
+    try {
+        const data = await login({ email, password });
+        setUser(data.user);
+        return data;
+    } catch (err) {
+        throw err;
+    } finally {
+        setLoading(false);
     }
+};
 
-    const handleRegister = async ({ username, email, password }) => {
-        setLoading(true)
-        try {
-            const data = await register({ username, email, password })
-            setUser(data.user)
-        } catch (err) {
 
-        } finally {
-            setLoading(false)
-        }
+
+const handleRegister = async ({ username, email, password }) => {
+    setLoading(true);
+
+    try {
+        const data = await register({ username, email, password });
+        setUser(data.user);
+        return data;
+    } catch (err) {
+        throw err;
+    } finally {
+        setLoading(false);
     }
+};
 
-    const handleLogout = async () => {
-        setLoading(true)
-        try {
-            const data = await logout()
-            setUser(null)
-        } catch (err) {
 
-        } finally {
-            setLoading(false)
-        }
+const handleLogout = async () => {
+    setLoading(true);
+
+    try {
+        await logout();
+        setUser(null);
+
+    } finally {
+        setLoading(false);
     }
-
+};
     useEffect(() => {
 
         const getAndSetUser = async () => {

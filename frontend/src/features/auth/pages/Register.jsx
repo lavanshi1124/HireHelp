@@ -11,15 +11,19 @@ const Register = () => {
 
     const {loading,handleRegister} = useAuth()
     
-    const handleSubmit = async (e) => {
-        e.preventDefault()
-        await handleRegister({username,email,password})
-        navigate("/")
-    }
+    const [error, setError] = useState("");
 
-    if(loading){
-        return (<main><h1>Loading.......</h1></main>)
+const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError("");
+
+    try {
+        await handleRegister({ username, email, password });
+        navigate("/");
+    } catch (err) {
+        setError(err.response?.data?.message || "Registration failed. Please try again.");
     }
+};
 
     return (
         <main>
@@ -32,25 +36,27 @@ const Register = () => {
                         <label htmlFor="username">Username</label>
                         <input
                             onChange={(e) => { setUsername(e.target.value) }}
-                            type="text" id="username" name='username' placeholder='Enter username' />
+                            type="text" id="username" name='username' placeholder='Enter username' required />
                     </div>
                     <div className="input-group">
                         <label htmlFor="email">Email</label>
                         <input
                             onChange={(e) => { setEmail(e.target.value) }}
-                            type="email" id="email" name='email' placeholder='Enter email address' />
+                            type="email" id="email" name='email' placeholder='Enter email address' required />
                     </div>
                     <div className="input-group">
                         <label htmlFor="password">Password</label>
                         <input
                             onChange={(e) => { setPassword(e.target.value) }}
-                            type="password" id="password" name='password' placeholder='Enter password' />
+                            type="password" id="password" name='password' placeholder='Enter password' required minLength={6} />
                     </div>
 
-                    <button className='button primary-button' >Register</button>
+                    <button className='button primary-button' disabled={loading}>
+                        {loading ? "Registering..." : "Register"}
+                    </button>
 
                 </form>
-
+                {error && <p className="error-message">{error}</p>}
                 <p>Already have an account? <Link to={"/login"} >Login</Link> </p>
             </div>
         </main>

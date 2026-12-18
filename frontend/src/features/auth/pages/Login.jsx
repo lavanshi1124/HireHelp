@@ -11,16 +11,24 @@ const Login = () => {
     const [ email, setEmail ] = useState("")
     const [ password, setPassword ] = useState("")
 
+    const [error, setError] = useState("");
+
     const handleSubmit = async (e) => {
-        e.preventDefault()
-        await handleLogin({email,password})
-        navigate('/')
-    }
+        e.preventDefault();
+        setError("");
 
-    if(loading){
-        return (<main><h1>Loading.......</h1></main>)
+    try {
+        await handleLogin({ email, password });
+        navigate("/");
+    } catch (err) {
+        setError(
+            err.response?.data?.message ||
+            "Login failed. Please try again."
+        );
     }
+};
 
+    
 
     return (
         <main>
@@ -41,6 +49,9 @@ const Login = () => {
                     </div>
                     <button className='button primary-button' >Login</button>
                 </form>
+
+                {error && <p className="error-message">{error}</p>}
+                
                 <p>Don't have an account? <Link to={"/register"} >Register</Link> </p>
             </div>
         </main>

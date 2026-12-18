@@ -1,29 +1,52 @@
 const pdfParse = require("pdf-parse")
 const { generateInterviewReport, generateResumePdf } = require("../services/ai.service")
-const interviewReportModel = require("../models/interviewReport.model")
+const interviewReportModel = require("../models/interviewReport.Model")
 
 async function generateInterViewReportController(req, res) {
 
-    if (!req.file) {
+    const { selfDescription, jobDescription } = req.body;
+
+    if (!jobDescription?.trim()) {
         return res.status(400).json({
-            message: "Please upload a PDF resume or provide a self-description."
-        })
+            message: "Job description is required."
+        });
     }
 
-    const parser = new pdfParse.PDFParse({ data: req.file.buffer })
-    const resumeContent = await parser.getText()
-    await parser.destroy()
-    const { selfDescription, jobDescription } = req.body
+    if (!req.file && !selfDescription?.trim()) {
+        return res.status(400).json({
+            message: "Upload a resume or provide a self-description."
+        });
+    }
+
+    let resumeText = "";
+
+    if (req.file) {
+        const parser = new pdfParse.PDFParse({
+            data: req.file.buffer
+        });
+
+        try {
+            const result = await parser.getText();
+            resumeText = result.text;
+            if (!resumeText?.trim()) {
+                return res.status(400).json({
+                    message: "The PDF could not be read. Please upload a text-based PDF."
+                });
+            }
+        } finally {
+            await parser.destroy();
+        }
+    }
 
     const interViewReportByAi = await generateInterviewReport({
-        resume: resumeContent.text,
+        resume: resumeText,
         selfDescription,
         jobDescription
-    })
+    });
 
     const interviewReport = await interviewReportModel.create({
         user: req.user.id,
-        resume: resumeContent.text,
+        resume: resumeText,
         selfDescription,
         jobDescription,
         ...interViewReportByAi
@@ -41,7 +64,11 @@ async function getInterviewReportByIdController(req, res) {
 
     const { interviewId } = req.params
 
-    const interviewReport = await interviewReportModel.findOne({ _id: interviewId, user: req.user.id })
+    const interviewReport =
+    await interviewReportModel.findOne({
+        _id: interviewId,
+        user: req.user.id
+    });
 
     if (!interviewReport) {
         return res.status(404).json({
@@ -69,8 +96,12 @@ async function getAllInterviewReportsController(req, res) {
 async function generateResumePdfController(req, res) {
     const { interviewReportId } = req.params
 
-    const interviewReport = await interviewReportModel.findById(interviewReportId)
-
+    const interviewReport =
+    await interviewReportModel.findOne({
+        _id: interviewReportId,
+        user: req.user.id
+    });
+    
     if (!interviewReport) {
         return res.status(404).json({
             message: "Interview report not found."

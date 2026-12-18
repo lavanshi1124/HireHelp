@@ -1,10 +1,17 @@
 const jwt = require("jsonwebtoken");
+const mongoose = require("mongoose");
 const userModel = require("../models/user_model");
 const bcrypt = require("bcryptjs");
 const tokenBlacklistModel = require("../models/blacklist.model");
 
 
 async function registerUserController(req,res){
+    if (mongoose.connection.readyState !== 1) {
+        return res.status(503).json({
+            message: "Database is unavailable. Please check the MongoDB connection."
+        });
+    }
+
     const {username,email,password} = req.body;
     if(!username || !email || !password){
         return res.status(400).json({message:"All fields are required"})
@@ -33,13 +40,30 @@ async function registerUserController(req,res){
         password: hash
     })
 
-    const token = jwt.sign(
-        { id: user._id, username: user.username },
-        jwtSecret,
-        { expiresIn: "1d" }
-    )
 
-    res.cookie("token", token)
+const cookieOptions = {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    maxAge: 24 * 60 * 60 * 1000,
+    path: "/"
+};
+
+function setTokenCookie(res, token) {
+    res.cookie("token", token, cookieOptions);
+}
+
+   const token = jwt.sign(
+    {
+        id: user._id,
+        username: user.username,
+        tokenVersion: user.tokenVersion
+    },
+    process.env.JWT_SECRET,
+    { expiresIn: "1d" }
+);
+
+setTokenCookie(res, token);
 
     res.status(201).json({
         message: "User registered successfully",
@@ -54,6 +78,11 @@ async function registerUserController(req,res){
 
 
 async function loginUserController(req, res) {
+    if (mongoose.connection.readyState !== 1) {
+        return res.status(503).json({
+            message: "Database is unavailable. Please check the MongoDB connection."
+        });
+    }
 
     const { email, password } = req.body
 
@@ -78,13 +107,32 @@ async function loginUserController(req, res) {
         })
     }
 
-    const token = jwt.sign(
-        { id: user._id, username: user.username },
-        jwtSecret,
-        { expiresIn: "1d" }
-    )
 
-    res.cookie("token", token)
+
+const cookieOptions = {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    maxAge: 24 * 60 * 60 * 1000,
+    path: "/"
+};
+
+function setTokenCookie(res, token) {
+    res.cookie("token", token, cookieOptions);
+}
+
+
+    const token = jwt.sign(
+    {
+        id: user._id,
+        username: user.username,
+        tokenVersion: user.tokenVersion
+    },
+    process.env.JWT_SECRET,
+    { expiresIn: "1d" }
+);
+
+setTokenCookie(res, token); 
     res.status(200).json({
         message: "User loggedIn successfully.",
         user: {
@@ -97,14 +145,26 @@ async function loginUserController(req, res) {
 
 
 
+
 async function logoutUserController(req, res) {
-    res.clearCookie("token")
 
-    res.status(200).json({
-        message: "User logged out successfully"
-    })
+    const token = req.cookies?.token;
+
+    if (token) {
+        await tokenBlacklistModel.create({ token });
+    }
+
+    res.clearCookie("token", {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        path: "/"
+    });
+
+    return res.status(200).json({
+        message: "Logged out successfully."
+    });
 }
-
 
 
 async function getMeController(req, res) {

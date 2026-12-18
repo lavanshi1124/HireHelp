@@ -8,8 +8,7 @@ async function connectToDB(){
     const mongoUri = process.env.MONGO_URI;
 
     if (!mongoUri) {
-        console.warn('MONGO_URI is not set. Database connection skipped.');
-        return null;
+        throw new Error("MONGO_URI is not set.");
     }
 
     try {
@@ -18,8 +17,7 @@ async function connectToDB(){
         return mongoose.connection;
     }
     catch(err){
-        console.error('Database connection failed:', err.message);
-        return null;
+        throw new Error(`Database connection failed: ${err.message}`);
     }
 }
 
