@@ -8,7 +8,7 @@ app.use(express.json());
 app.use(cookieParser());
 
 app.use(cors({
-    origin: "https://your-hirehelp.vercel.app",
+    origin: "https://hire-help-phi.vercel.app/",
     credentials: true
 }));
 
