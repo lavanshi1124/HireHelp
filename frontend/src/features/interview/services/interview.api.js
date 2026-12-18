@@ -1,12 +1,4 @@
-import axios from "axios";
-
-app.use(cors({
-    origin: "https://your-hirehelp.vercel.app",
-    credentials: true
-}));
-
-
-
+import api from "../../auth/services/auth.api";
 
 export const generateInterviewReport = async ({
     jobDescription,
