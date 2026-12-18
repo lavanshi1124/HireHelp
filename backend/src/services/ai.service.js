@@ -1,12 +1,15 @@
 const { GoogleGenAI } = require("@google/genai")
 const { z } = require("zod")
-const { zodToJsonSchema } = require("zod-to-json-schema")
 const puppeteer = require("puppeteer")
 
 const ai = new GoogleGenAI({
     apiKey: process.env.GOOGLE_GENAI_API_KEY
 })
 
+const toGeminiSchema = (schema) => {
+    const { $schema, ...jsonSchema } = z.toJSONSchema(schema)
+    return jsonSchema
+}
 
 const interviewReportSchema = z.object({
     matchScore: z.number().describe("A score between 0 and 100 indicating how well the candidate's profile matches the job describe"),
@@ -29,16 +32,89 @@ const interviewReportSchema = z.object({
         focus: z.string().describe("The main focus of this day in the preparation plan, e.g. data structures, system design, mock interviews etc."),
         tasks: z.array(z.string()).describe("List of tasks to be done on this day to follow the preparation plan, e.g. read a specific book or article, solve a set of problems, watch a video etc.")
     })).describe("A day-wise preparation plan for the candidate to follow in order to prepare for the interview effectively"),
-    title: z.string().describe("The title of the job for which the interview report is generated"),
+    title: z.string().describe("The exact job role being applied for, taken from the job description, e.g. 'Senior Frontend Engineer'. Only the role name, not the company or a generic phrase like 'Interview Preparation'."),
 })
+
+const GENERIC_TITLES = [ "interview preparation", "interview report", "interview plan", "job title", "job", "untitled" ]
+const SEVERITIES = [ "low", "medium", "high" ]
+const isText = (value) => typeof value === "string" && value.trim().length > 0
+
+function extractTitleFromJobDescription(jobDescription = "") {
+    const text = jobDescription.trim()
+    const clean = (value) => value.split(/\s+(?:at|@)\s+|\s+[|–—]\s+|[,(\n]/)[ 0 ].trim().slice(0, 100)
+
+    const labelled = text.match(/(?:job\s*title|role|position|designation)\s*[:\-–]\s*(.+)/i)
+    if (labelled?.[ 1 ] && clean(labelled[ 1 ])) return clean(labelled[ 1 ])
+
+    const hiring = text.match(/(?:hiring|looking\s+for|seeking|opening\s+for)\s+(?:an?\s+)?([A-Za-z][\w+#./& -]{2,60}?)(?:\s+(?:to|who|with|for|at|in)\b|[.,\n])/i)
+    if (hiring?.[ 1 ]) return clean(hiring[ 1 ])
+
+    const firstLine = text.split("\n").find((line) => line.trim())?.trim()
+    if (firstLine && firstLine.length <= 80 && !/[.!?]$/.test(firstLine)) return clean(firstLine)
+
+    return ""
+}
+
+function resolveTitle(aiTitle, jobDescription) {
+    const cleaned = typeof aiTitle === "string" ? aiTitle.trim().replace(/\s+/g, " ") : ""
+    if (cleaned && !GENERIC_TITLES.includes(cleaned.toLowerCase())) return cleaned.slice(0, 120)
+    return extractTitleFromJobDescription(jobDescription) || "Interview Preparation"
+}
+
+function normalizeQuestions(list) {
+    if (!Array.isArray(list)) return []
+    return list
+        .filter((q) => q && isText(q.question) && isText(q.intention) && isText(q.answer))
+        .map((q) => ({ question: q.question.trim(), intention: q.intention.trim(), answer: q.answer.trim() }))
+}
+
+function normalizeReport(raw, jobDescription) {
+    const data = raw && typeof raw === "object" ? raw : {}
+    const score = Number(data.matchScore)
+
+    const report = {
+        title: resolveTitle(data.title ?? data.jobTitle ?? data.role, jobDescription),
+        matchScore: Number.isFinite(score) ? Math.min(100, Math.max(0, Math.round(score))) : 0,
+        technicalQuestions: normalizeQuestions(data.technicalQuestions),
+        behavioralQuestions: normalizeQuestions(data.behavioralQuestions),
+        skillGaps: (Array.isArray(data.skillGaps) ? data.skillGaps : [])
+            .filter((gap) => gap && isText(gap.skill))
+            .map((gap) => {
+                const severity = String(gap.severity || "").toLowerCase()
+                return { skill: gap.skill.trim(), severity: SEVERITIES.includes(severity) ? severity : "medium" }
+            }),
+        preparationPlan: (Array.isArray(data.preparationPlan) ? data.preparationPlan : [])
+            .filter((day) => day && isText(day.focus))
+            .map((day, index) => ({
+                day: Number.isFinite(Number(day.day)) ? Number(day.day) : index + 1,
+                focus: day.focus.trim(),
+                tasks: Array.isArray(day.tasks) ? day.tasks.filter(isText).map((task) => task.trim()) : []
+            }))
+    }
+
+    if (!report.technicalQuestions.length && !report.behavioralQuestions.length) {
+        throw new Error("The AI returned an incomplete interview report.")
+    }
+
+    return report
+}
 
 async function generateInterviewReport({ resume, selfDescription, jobDescription }) {
 
+    const prompt = `Generate an interview report for a candidate.
 
-    const prompt = `Generate an interview report for a candidate with the following details:
-                        Resume: ${resume}
-                        Self Description: ${selfDescription}
-                        Job Description: ${jobDescription}
+Rules:
+- "title" must be the actual job role from the job description (for example "Backend Engineer"). Never use a generic title like "Interview Preparation" unless the job description truly gives no role.
+- Use ALL the candidate information provided below (resume and/or self description) when judging fit. If one of them is "Not provided", rely on the other.
+
+Resume:
+${resume?.trim() || "Not provided"}
+
+Self Description:
+${selfDescription?.trim() || "Not provided"}
+
+Job Description:
+${jobDescription}
 `
 
     const response = await ai.models.generateContent({
@@ -46,13 +122,18 @@ async function generateInterviewReport({ resume, selfDescription, jobDescription
         contents: prompt,
         config: {
             responseMimeType: "application/json",
-            responseSchema: zodToJsonSchema(interviewReportSchema),
+            responseJsonSchema: toGeminiSchema(interviewReportSchema),
         }
     })
 
-    return JSON.parse(response.text)
+    let parsed
+    try {
+        parsed = JSON.parse(response.text)
+    } catch {
+        throw new Error("The AI returned an invalid response.")
+    }
 
-
+    return normalizeReport(parsed, jobDescription)
 }
 
 
@@ -100,7 +181,7 @@ async function generateResumePdf({ resume, selfDescription, jobDescription }) {
         contents: prompt,
         config: {
             responseMimeType: "application/json",
-            responseSchema: zodToJsonSchema(resumePdfSchema),
+            responseJsonSchema: toGeminiSchema(resumePdfSchema),
         }
     })
 

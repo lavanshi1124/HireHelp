@@ -4,58 +4,96 @@ const interviewReportModel = require("../models/interviewReport.Model")
 
 async function generateInterViewReportController(req, res) {
 
-    const { selfDescription, jobDescription } = req.body;
+    const jobDescription = typeof req.body?.jobDescription === "string"
+        ? req.body.jobDescription.trim()
+        : "";
+    const selfDescription = typeof req.body?.selfDescription === "string"
+        ? req.body.selfDescription.trim()
+        : "";
 
-    if (!jobDescription?.trim()) {
+    if (!jobDescription) {
         return res.status(400).json({
             message: "Job description is required."
         });
     }
 
-    if (!req.file && !selfDescription?.trim()) {
+    if (!req.file && !selfDescription) {
         return res.status(400).json({
-            message: "Upload a resume or provide a self-description."
+            message: "Please upload a resume or provide a self-description."
         });
     }
 
     let resumeText = "";
 
     if (req.file) {
-        const parser = new pdfParse.PDFParse({
-            data: req.file.buffer
-        });
+        if (req.file.buffer.subarray(0, 5).toString() !== "%PDF-") {
+            return res.status(400).json({
+                message: "The uploaded file is not a valid PDF."
+            });
+        }
 
+        let parser
         try {
+            parser = new pdfParse.PDFParse({ data: req.file.buffer })
             const result = await parser.getText();
-            resumeText = result.text;
-            if (!resumeText?.trim()) {
-                return res.status(400).json({
-                    message: "The PDF could not be read. Please upload a text-based PDF."
-                });
-            }
+            resumeText = result.text?.trim() || "";
+        } catch (error) {
+            console.error("PDF parsing failed:", error)
+            return res.status(422).json({
+                message: "We couldn't read this PDF. Upload a valid text-based PDF, or remove it and use the self-description instead."
+            })
         } finally {
-            await parser.destroy();
+            if (parser) await parser.destroy().catch(() => { })
+        }
+
+        if (!resumeText) {
+            return res.status(422).json({
+                message: "No text could be found in this PDF (it may be a scanned image). Upload a text-based PDF, or remove it and use the self-description instead."
+            })
         }
     }
 
-    const interViewReportByAi = await generateInterviewReport({
-        resume: resumeText,
-        selfDescription,
-        jobDescription
-    });
+    let report
+    try {
+        report = await generateInterviewReport({
+            resume: resumeText,
+            selfDescription,
+            jobDescription
+        })
+    } catch (error) {
+        console.error("AI generation failed:", error)
+        return res.status(502).json({
+            message: "The AI service couldn't generate your report right now. Please try again."
+        })
+    }
 
-    const interviewReport = await interviewReportModel.create({
-        user: req.user.id,
-        resume: resumeText,
-        selfDescription,
-        jobDescription,
-        ...interViewReportByAi
-    })
+    try {
+        const interviewReport = await interviewReportModel.create({
+            user: req.user.id,
+            title: report.title,
+            jobDescription,
+            resume: resumeText,
+            selfDescription,
+            matchScore: report.matchScore,
+            technicalQuestions: report.technicalQuestions,
+            behavioralQuestions: report.behavioralQuestions,
+            skillGaps: report.skillGaps,
+            preparationPlan: report.preparationPlan
+        })
 
-    res.status(201).json({
-        message: "Interview report generated successfully.",
-        interviewReport
-    })
+        return res.status(201).json({
+            message: "Interview report generated successfully.",
+            interviewReport
+        })
+    } catch (error) {
+        console.error("Saving interview report failed:", error)
+        if (error.name === "ValidationError") {
+            return res.status(422).json({
+                message: Object.values(error.errors).map((validationError) => validationError.message).join(", ")
+            })
+        }
+        return res.status(500).json({ message: "Failed to save the interview report." })
+    }
 
 }
 

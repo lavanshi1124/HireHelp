@@ -27,6 +27,14 @@ app.use((error, req, res, next) => {
         return res.status(400).json({ message: error.message })
     }
 
+    if (error.code === "LIMIT_UNEXPECTED_FILE") {
+        return res.status(400).json({ message: 'Unexpected file field. Upload the PDF using the "resume" field.' })
+    }
+
+    if (error.name === "MulterError") {
+        return res.status(400).json({ message: error.message })
+    }
+
     console.error(error)
 
     return res.status(error.status || 500).json({

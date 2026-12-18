@@ -16,8 +16,11 @@ export const generateInterviewReport = async ({
 
     const formData = new FormData();
 
-    formData.append("jobDescription", jobDescription);
-    formData.append("selfDescription", selfDescription);
+    formData.append("jobDescription", jobDescription.trim());
+
+    if (selfDescription?.trim()) {
+        formData.append("selfDescription", selfDescription.trim());
+    }
 
     if (resumeFile) {
         formData.append("resume", resumeFile);

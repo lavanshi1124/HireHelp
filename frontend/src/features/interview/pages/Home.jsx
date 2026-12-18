@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react'
+import React, { useState } from 'react'
 import "../style/home.scss"
 import { useInterview } from '../hooks/useInterview.js'
 import { useNavigate } from 'react-router'
@@ -8,21 +8,32 @@ const Home = () => {
     const { loading, generateReport,reports } = useInterview()
     const [ jobDescription, setJobDescription ] = useState("")
     const [ selfDescription, setSelfDescription ] = useState("")
+    const [ resumeFile, setResumeFile ] = useState(null)
     const [ resumeName, setResumeName ] = useState("")
     const [ uploadError, setUploadError ] = useState("")
-    const resumeInputRef = useRef()
+    const [ formError, setFormError ] = useState("")
 
     const navigate = useNavigate()
 
     const handleGenerateReport = async () => {
-        const resumeFile = resumeInputRef.current.files[ 0 ]
+        setFormError("")
         setUploadError("")
+
+        if (!jobDescription.trim()) {
+            setFormError("Please enter the target job description.")
+            return
+        }
+
+        if (!resumeFile && !selfDescription.trim()) {
+            setFormError("Please upload a resume or provide a self-description.")
+            return
+        }
 
         try {
             const data = await generateReport({ jobDescription, selfDescription, resumeFile })
             navigate(`/interview/${data._id}`)
         } catch (error) {
-            setUploadError(error.message)
+            setFormError(error.message)
         }
     }
 
@@ -40,7 +51,11 @@ const handleFileChange = (e) => {
 
     setUploadError("");
 
-    if (!file) return;
+    if (!file) {
+        setResumeFile(null);
+        setResumeName("");
+        return;
+    }
 
     const isPdf = file.type === "application/pdf" ||
         file.type === "application/octet-stream" ||
@@ -49,6 +64,7 @@ const handleFileChange = (e) => {
     if (!isPdf) {
         setUploadError("Please upload a PDF file.");
         e.target.value = "";
+        setResumeFile(null);
         setResumeName("");
         return;
     }
@@ -56,10 +72,12 @@ const handleFileChange = (e) => {
     if (file.size > 3 * 1024 * 1024) {
         setUploadError("File size must be less than 3MB.");
         e.target.value = "";
+        setResumeFile(null);
         setResumeName("");
         return;
     }
 
+    setResumeFile(file);
     setResumeName(file.name);
 };
 
@@ -86,6 +104,7 @@ const handleFileChange = (e) => {
                             <span className='badge badge--required'>Required</span>
                         </div>
                         <textarea
+                            value={jobDescription}
                             onChange={(e) => { setJobDescription(e.target.value) }}
                             className='panel__textarea'
                             placeholder={`Paste the full job description here...\ne.g. 'Senior Frontend Engineer at Google requires proficiency in React, TypeScript, and large-scale system design...'`}
@@ -119,7 +138,6 @@ const handleFileChange = (e) => {
                                 <p className='dropzone__title'>Click to upload or drag &amp; drop</p>
                                 <p className='dropzone__subtitle'>PDF only (Max 3MB)</p>
                                 <input
-                                    ref={resumeInputRef}
                                     hidden
                                     type="file"
                                     id="resume"
@@ -139,6 +157,7 @@ const handleFileChange = (e) => {
                         <div className='self-description'>
                             <label className='section-label' htmlFor='selfDescription'>Quick Self-Description</label>
                             <textarea
+                                value={selfDescription}
                                 onChange={(e) => { setSelfDescription(e.target.value) }}
                                 id='selfDescription'
                                 name='selfDescription'
@@ -160,6 +179,7 @@ const handleFileChange = (e) => {
                 {/* Card Footer */}
                 <div className='interview-card__footer'>
                     <span className='footer-info'>AI-Powered Strategy Generation &bull; Approx 30s</span>
+                    {formError && <p className='upload-error' role='alert'>{formError}</p>}
                     <button
                         onClick={handleGenerateReport}
                         className='generate-btn'>
