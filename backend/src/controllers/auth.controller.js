@@ -4,7 +4,19 @@ const userModel = require("../models/user_model");
 const bcrypt = require("bcryptjs");
 const tokenBlacklistModel = require("../models/blacklist.model");
 
+// The frontend (Vercel) and API (Render) are different sites, so the cookie
+// must be SameSite=None; Secure in production or browsers drop it.
+const isProduction = process.env.NODE_ENV === "production";
+const baseCookieOptions = {
+    httpOnly: true,
+    secure: isProduction,
+    sameSite: isProduction ? "none" : "lax",
+    path: "/"
+};
 
+function setTokenCookie(res, token) {
+    res.cookie("token", token, { ...baseCookieOptions, maxAge: 24 * 60 * 60 * 1000 });
+}
 async function registerUserController(req,res){
     if (mongoose.connection.readyState !== 1) {
         return res.status(503).json({
@@ -41,17 +53,7 @@ async function registerUserController(req,res){
     })
 
 
-const cookieOptions = {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "none",
-    maxAge: 24 * 60 * 60 * 1000,
-    path: "/"
-};
 
-function setTokenCookie(res, token) {
-    res.cookie("token", token, cookieOptions);
-}
 
    const token = jwt.sign(
     {
@@ -86,6 +88,10 @@ async function loginUserController(req, res) {
 
     const { email, password } = req.body
 
+    if (typeof email !== "string" || typeof password !== "string" || !email || !password) {
+        return res.status(400).json({ message: "Email and password are required" })
+    }
+
     const jwtSecret = process.env.JWT_SECRET;
     if (!jwtSecret) {
         return res.status(500).json({ message: "JWT secret is not configured" });
@@ -109,17 +115,6 @@ async function loginUserController(req, res) {
 
 
 
-const cookieOptions = {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    maxAge: 24 * 60 * 60 * 1000,
-    path: "/"
-};
-
-function setTokenCookie(res, token) {
-    res.cookie("token", token, cookieOptions);
-}
 
 
     const token = jwt.sign(
@@ -154,12 +149,7 @@ async function logoutUserController(req, res) {
         await tokenBlacklistModel.create({ token });
     }
 
-    res.clearCookie("token", {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
-        sameSite: "lax",
-        path: "/"
-    });
+    res.clearCookie("token", baseCookieOptions);
 
     return res.status(200).json({
         message: "Logged out successfully."
