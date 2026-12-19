@@ -1,0 +1,83 @@
+
+.reports-page {
+    min-height: calc(100vh - 72px);
+    padding: 3rem 7%;
+    background: #161616;
+    color: white;
+
+    .reports-header {
+        margin-bottom: 2rem;
+
+        h1 {
+            font-size: 2rem;
+
+            span {
+                color: #e1034d;
+            }
+        }
+
+        p {
+            color: #999;
+            margin-top: 0.6rem;
+        }
+    }
+
+    .new-report-btn {
+        background: #e1034d;
+        color: white;
+        padding: 0.8rem 1.2rem;
+        border: none;
+        border-radius: 7px;
+        cursor: pointer;
+        margin-bottom: 2rem;
+    }
+
+    .reports-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        gap: 1.5rem;
+    }
+
+    .report-card {
+        background: #202020;
+        border: 1px solid #333;
+        border-radius: 12px;
+        padding: 1.5rem;
+        cursor: pointer;
+        transition: 0.2s;
+
+        &:hover {
+            border-color: #e1034d;
+            transform: translateY(-4px);
+        }
+
+        h2 {
+            font-size: 1.2rem;
+            margin-bottom: 0.8rem;
+        }
+
+        p {
+            color: #999;
+            font-size: 0.85rem;
+        }
+
+        .report-score {
+            color: #e1034d;
+            margin: 1.2rem 0;
+            font-weight: 600;
+        }
+
+        button {
+            background: transparent;
+            color: white;
+            border: none;
+            cursor: pointer;
+        }
+    }
+
+    .empty-reports {
+        text-align: center;
+        padding: 4rem 1rem;
+        color: #aaa;
+    }
+}
